@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ground-move-punished", "round": 1, "video_second": 10,
+    "sequence": "jump_in", "outcome": "punish_counter",
+    "prior_ground_attack": true, "anti_air_result": "none"
+  },
+  {
+    "id": "opponent-launched", "round": 1, "video_second": 20,
+    "sequence": "launch", "outcome": "unknown"
+  },
+  {
+    "id": "fireball-into-rush", "round": 2, "video_second": 30,
+    "sequence": "blocked_ground_fireball_to_rush", "outcome": "counter_hit"
+  },
+  {
+    "id": "air-fireball-into-pressure", "round": 2, "video_second": 40,
+    "sequence": "blocked_air_fireball_to_ground_attack", "outcome": "counter_hit"
+  }
+]
