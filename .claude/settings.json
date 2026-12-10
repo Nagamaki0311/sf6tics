@@ -1,0 +1,10 @@
+{
+  "outputStyle": "Concise",
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true
+  },
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/statusline-subagent.sh\""
+  }
+}
