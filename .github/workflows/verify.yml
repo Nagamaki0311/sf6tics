@@ -21,3 +21,11 @@ jobs:
       - run: python3 -m unittest discover -s tests
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: python3 scripts/build_static.py dist
+      - name: Export the Pages upload archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sf6tics-pages
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
