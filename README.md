@@ -80,3 +80,14 @@ python3 -m unittest discover -s tests
 ```
 
 同じコマンドを [GitHub Actions](.github/workflows/verify.yml) でも実行します。作業方針は [AGENTS.md](AGENTS.md) を参照してください。
+
+## 公開用ビルド
+
+公開版は対戦記録をブラウザ内で分析します。既存のPython版と同じ判定ロジックを使い、分析時に記録を外部のAPIへ送信しません。ローカル版の記録を公開版へ移すには、ローカル版でJSONを書き出し、公開版で読み込んでください。
+
+```sh
+npm ci --ignore-scripts
+python3 scripts/build_static.py dist
+```
+
+出力先は空のディレクトリを指定します。Cloudflare PagesのDirect Uploadでは、`index.html` がZIPの直下に来るように `dist` の中身をまとめます。ブラウザで使用するPyodideとPythonのライセンスは `runtime` 以下に含まれます。

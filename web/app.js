@@ -42,7 +42,12 @@ function element(tag, value) {
 }
 
 async function request(url, options) {
-  const response = await fetch(url, options);
+  if (document.documentElement.dataset.hosting === "static") {
+    if (url === "/api/analyze") return staticAnalysis(JSON.parse(options.body));
+    if (url === "/api/catalog") url = "/data/catalog.json";
+    else if (url.startsWith("/api/characters/")) url = url.replace("/api/", "/data/") + ".json";
+  }
+  const response = await fetch(new URL(url.slice(1), document.baseURI), options);
   if (!response.ok && !response.headers.get("Content-Type")?.includes("application/json")) {
     throw new Error("読み込みに失敗しました。");
   }
@@ -265,7 +270,7 @@ async function updateScenes(next, onSuccess) {
   showError("analysis-error");
   try {
     const proposed = await next();
-    const result = await request("/api/analyze", {
+    const result = Array.isArray(proposed) && proposed.length === 0 ? { scenes: [], priorities: {} } : await request("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(proposed),
