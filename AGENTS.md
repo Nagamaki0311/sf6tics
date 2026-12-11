@@ -1,6 +1,6 @@
 # AGENTS.md
 
-project001はアプリとWebサイトの開発テンプレートです。起動方法と検証コマンドは [README.md](README.md) を参照してください。テンプレート本体には派生プロジェクトのアプリコードを置きません。
+sf6ticsはStreet Fighter 6の対戦分析ツールです。起動方法と検証コマンドは [README.md](README.md) を参照してください。
 
 ## 作業の進め方
 

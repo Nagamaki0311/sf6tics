@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sf6tics · 対戦分析とフレームデータ</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="/">sf6<span>tics</span></a>
+    <nav aria-label="メイン"><a href="#analysis">対戦分析</a><a href="#frames">技データ</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <header class="intro">
+    <h1>対戦分析</h1>
+    <p>リプレイで見つけた場面を記録し、次に試す行動を確認します。</p>
+  </header>
+  <div class="workspace">
+    <section class="panel" id="analysis" aria-labelledby="analysis-title">
+      <h2 id="analysis-title">リプレイの場面を追加</h2>
+      <p class="subtle">モダンのザンギエフ向け · 手入力</p>
+      <form id="scene-form">
+        <div class="pair">
+          <label>ラウンド<input name="round" type="number" min="1" required value="1"></label>
+          <label>動画の経過秒<input name="video_second" type="number" min="0" required placeholder="例 27"></label>
+        </div>
+        <label>起きた場面
+          <select name="sequence">
+            <option value="jump_in">相手が自分で跳んで攻めてきた</option>
+            <option value="launch">自分の攻撃で相手が浮いた</option>
+            <option value="blocked_ground_fireball_to_rush">地上弾をガードした後にラッシュされた</option>
+            <option value="blocked_air_fireball_to_ground_attack">空中弾をガードした後に地上攻撃が来た</option>
+          </select>
+        </label>
+        <label>攻撃の結果
+          <select name="outcome">
+            <option value="unknown">不明</option><option value="hit">通常ヒット</option>
+            <option value="counter_hit">カウンター</option><option value="punish_counter">パニッシュカウンター</option>
+            <option value="blocked">ガード</option><option value="no_hit">被弾なし</option>
+          </select>
+        </label>
+        <fieldset id="jump-fields">
+          <legend>飛び込みの補足</legend>
+          <label class="check"><input name="prior_ground_attack" type="checkbox">直前に地上技を出した</label>
+          <div class="pair">
+            <label>成立する対空
+              <select name="anti_air_available">
+                <option value="">未確認</option><option value="true">あり（成立を確認）</option>
+                <option value="false">なし（不成立を確認）</option>
+              </select>
+            </label>
+            <label>実際の対空
+              <select name="anti_air_result">
+                <option value="unknown">不明</option><option value="none">出なかった</option>
+                <option value="stopped">飛びを止めた</option><option value="failed">出たが止められなかった</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+        <button class="primary" type="submit">場面を追加して分析</button>
+      </form>
+      <div class="actions">
+        <button type="button" id="sample">サンプルを追加</button>
+        <label class="file-button">JSONを読み込む<input id="scene-file" type="file" accept=".json,application/json"></label>
+        <button type="button" id="export">JSONを保存</button>
+      </div>
+      <p id="analysis-error" class="error" role="alert" hidden></p>
+      <div id="analysis-result" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="frames" aria-labelledby="frames-title">
+      <h2 id="frames-title">技データ</h2>
+      <p id="snapshot" class="subtle" aria-live="polite">データを読み込み中</p>
+      <div class="pair">
+        <label>キャラクター<select id="fighter"></select></label>
+        <label>技名・コマンド<input type="search" id="search" placeholder="例 Lariat / 236P"></label>
+        </div>
+      <div class="pair">
+        <label>技の種類<select id="category"><option value="">すべて</option></select></label>
+        <label>発生の上限（F）<input id="startup" type="number" min="1" placeholder="指定なし"></label>
+      </div>
+      <p class="subtle hint">ゲームの版番号は未特定です。モダンでの使用可否や間合いは実機で確認してください。</p>
+      <p id="move-count" class="count" aria-live="polite"></p>
+      <p id="data-error" class="error" role="alert" hidden></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="技のフレーム一覧">
+        <table>
+          <thead><tr><th>技名</th><th>入力</th><th>発生</th><th>持続</th><th>硬直</th><th>ヒット</th><th>ガード</th></tr></thead>
+          <tbody id="moves"></tbody>
+        </table>
+      </div>
+      <aside id="move-detail" class="move-detail" aria-live="polite" hidden></aside>
+    </section>
+  </div>
+</main>
+<footer class="wrap footer">
+  技データ <a href="https://wiki.supercombo.gg/w/Street_Fighter_6">SuperCombo Wiki</a> /
+  <a href="https://github.com/RyoSogawa/sf6-sensei">SF6 Sensei</a> /
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+  <p>一部項目を抽出・整形して収録しています。sf6ticsは非公式のファンプロジェクトです。</p>
+</footer>
+</body>
+</html>
