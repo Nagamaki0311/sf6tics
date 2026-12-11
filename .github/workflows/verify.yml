@@ -19,3 +19,5 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/verify_template.py
       - run: python3 -m unittest discover -s tests
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: python3 scripts/build_static.py dist

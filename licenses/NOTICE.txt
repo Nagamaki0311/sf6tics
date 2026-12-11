@@ -1,0 +1,4 @@
+The unmodified Pyodide 0.29.3 distribution is licensed under the MPL-2.0.
+Source: https://github.com/pyodide/pyodide/tree/0.29.3
+The bundled CPython 3.13.2 standard library uses the Python Software Foundation license.
+Source: https://github.com/python/cpython/tree/v3.13.2
