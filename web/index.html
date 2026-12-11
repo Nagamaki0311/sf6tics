@@ -3,103 +3,153 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sf6tics · 対戦分析とフレームデータ</title>
+  <title>sf6tics · 対戦分析</title>
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
 <header class="topbar">
   <div class="wrap topbar-inner">
-    <a class="brand" href="/">sf6<span>tics</span></a>
-    <nav aria-label="メイン"><a href="#analysis">対戦分析</a><a href="#frames">技データ</a></nav>
+    <a class="brand" href="#analysis" aria-label="sf6tics 対戦分析">sf6tics<span>.</span></a>
+    <nav aria-label="メイン">
+      <a id="analysis-link" href="#analysis" aria-current="page">対戦分析</a>
+      <a id="frames-link" href="#frames">技データ</a>
+    </nav>
   </div>
 </header>
 <main class="wrap">
-  <header class="intro">
-    <h1>対戦分析</h1>
-    <p>リプレイで見つけた場面を記録し、次に試す行動を確認します。</p>
-  </header>
-  <div class="workspace">
-    <section class="panel" id="analysis" aria-labelledby="analysis-title">
-      <h2 id="analysis-title">リプレイの場面を追加</h2>
-      <p class="subtle">モダンのザンギエフ向け · 手入力</p>
-      <form id="scene-form">
-        <div class="pair">
-          <label>ラウンド<input name="round" type="number" min="1" required value="1"></label>
-          <label>動画の経過秒<input name="video_second" type="number" min="0" required placeholder="例 27"></label>
-        </div>
-        <label>起きた場面
-          <select name="sequence">
-            <option value="jump_in">相手が自分で跳んで攻めてきた</option>
-            <option value="launch">自分の攻撃で相手が浮いた</option>
-            <option value="blocked_ground_fireball_to_rush">地上弾をガードした後にラッシュされた</option>
-            <option value="blocked_air_fireball_to_ground_attack">空中弾をガードした後に地上攻撃が来た</option>
-          </select>
-        </label>
-        <label>攻撃の結果
-          <select name="outcome">
-            <option value="unknown">不明</option><option value="hit">通常ヒット</option>
-            <option value="counter_hit">カウンター</option><option value="punish_counter">パニッシュカウンター</option>
-            <option value="blocked">ガード</option><option value="no_hit">被弾なし</option>
-          </select>
-        </label>
-        <fieldset id="jump-fields">
-          <legend>飛び込みの補足</legend>
-          <label class="check"><input name="prior_ground_attack" type="checkbox">直前に地上技を出した</label>
-          <div class="pair">
-            <label>成立する対空
-              <select name="anti_air_available">
-                <option value="">未確認</option><option value="true">あり（成立を確認）</option>
-                <option value="false">なし（不成立を確認）</option>
+  <section id="analysis" aria-labelledby="analysis-title">
+    <header class="page-header">
+      <h1 id="analysis-title">対戦分析</h1>
+      <p>リプレイの場面を記録し、次の練習で試すことを決めます。</p>
+    </header>
+    <p id="analysis-error" class="error" role="alert" hidden></p>
+    <div class="analysis-layout">
+      <div class="analysis-input">
+        <section class="entry" aria-labelledby="entry-title">
+          <h2 id="entry-title">場面を記録</h2>
+          <form id="scene-form">
+            <div class="pair">
+              <label>使用キャラ<select name="player_character" required></select></label>
+              <label>操作タイプ<select name="controls"><option value="modern">モダン</option><option value="classic">クラシック</option><option value="unknown">不明</option></select></label>
+            </div>
+            <p id="profile-note" class="muted small"></p>
+            <div class="pair">
+              <label>ラウンド<input name="round" type="number" min="1" required value="1"></label>
+              <label>動画の経過秒<input name="video_second" type="number" min="0" required placeholder="例 27"></label>
+            </div>
+            <label>起きた場面
+              <select name="sequence">
+                <option value="jump_in">相手が飛び込んだ</option>
+                <option value="blocked_move">相手の技をガードした</option>
+                <option value="wakeup_pressure">起き上がりを攻められた</option>
+                <option value="hit_conversion">ヒット後に追撃した</option>
+                <option value="launch">こちらの攻撃で相手が浮いた</option>
+                <option value="blocked_ground_fireball_to_rush">地上弾ガード後にラッシュされた</option>
+                <option value="blocked_air_fireball_to_ground_attack">空中弾ガード後に地上攻撃が来た</option>
               </select>
             </label>
-            <label>実際の対空
-              <select name="anti_air_result">
-                <option value="unknown">不明</option><option value="none">出なかった</option>
-                <option value="stopped">飛びを止めた</option><option value="failed">出たが止められなかった</option>
+            <label id="outcome-field">攻撃の結果
+              <select name="outcome">
+                <option value="unknown">不明</option><option value="hit">通常ヒット</option>
+                <option value="counter_hit">カウンター</option><option value="punish_counter">パニッシュカウンター</option>
+                <option value="blocked">ガード</option><option value="no_hit">被弾なし</option>
               </select>
             </label>
+            <fieldset id="jump-fields">
+              <legend>飛び込みへの対応</legend>
+              <label class="check"><input name="prior_ground_attack" type="checkbox">直前に地上技を出した</label>
+              <div class="pair">
+                <label>成立する対空
+                  <select name="anti_air_available">
+                    <option value="">未確認</option><option value="true">あり（成立を確認）</option>
+                    <option value="false">なし（不成立を確認）</option>
+                  </select>
+                </label>
+                <label>実際の対空
+                  <select name="anti_air_result">
+                    <option value="unknown">不明</option><option value="none">出なかった</option>
+                    <option value="stopped">飛びを止めた</option><option value="failed">出たが止められなかった</option>
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+            <label id="response-field" hidden><span id="response-title"></span><select name="response"></select></label>
+            <label id="opponent-field" hidden>相手キャラ<select name="opponent_character"></select></label>
+            <label id="opponent-move-field" hidden>ガードした技（任意）<select name="opponent_move"></select></label>
+            <details id="context-fields">
+              <summary>試合・間合い・位置を記録</summary>
+              <label>試合ID（任意）<input name="match_id" maxlength="80" placeholder="例 2026-12-11-01"></label>
+              <div class="pair">
+                <label>間合い<select name="spacing"><option value="unknown">不明</option><option value="close">近い</option><option value="mid">中間</option><option value="far">遠い</option></select></label>
+                <label>位置<select name="position"><option value="unknown">不明</option><option value="midscreen">中央</option><option value="corner">自分が端</option></select></label>
+              </div>
+            </details>
+            <div class="form-actions">
+              <button class="primary" id="save-scene" type="submit">追加して分析</button>
+              <button type="button" id="cancel-edit" hidden>編集をやめる</button>
+            </div>
+          </form>
+          <div class="file-actions">
+            <button type="button" id="sample">サンプルを追加</button>
+            <label class="file-button">JSONを読む<input id="scene-file" type="file" accept=".json,application/json"></label>
+            <button type="button" id="export">JSONを保存</button>
           </div>
-        </fieldset>
-        <button class="primary" type="submit">場面を追加して分析</button>
-      </form>
-      <div class="actions">
-        <button type="button" id="sample">サンプルを追加</button>
-        <label class="file-button">JSONを読み込む<input id="scene-file" type="file" accept=".json,application/json"></label>
-        <button type="button" id="export">JSONを保存</button>
+        </section>
+        <section class="scene-list-section" aria-labelledby="list-title">
+          <div class="section-heading"><h2 id="list-title">記録した場面</h2><span class="mono" id="scene-count"></span></div>
+          <label>表示するキャラ<select id="scene-fighter"><option value="">すべて</option></select></label>
+          <ul class="scene-list" id="scene-list"></ul>
+          <p id="scene-empty" class="muted small">場面を追加すると、ここから詳細を開けます。</p>
+        </section>
       </div>
-      <p id="analysis-error" class="error" role="alert" hidden></p>
-      <div id="analysis-result" aria-live="polite"></div>
-    </section>
-    <section class="panel" id="frames" aria-labelledby="frames-title">
-      <h2 id="frames-title">技データ</h2>
-      <p id="snapshot" class="subtle" aria-live="polite">データを読み込み中</p>
-      <div class="pair">
-        <label>キャラクター<select id="fighter"></select></label>
-        <label>技名・コマンド<input type="search" id="search" placeholder="例 Lariat / 236P"></label>
-        </div>
-      <div class="pair">
-        <label>技の種類<select id="category"><option value="">すべて</option></select></label>
-        <label>発生の上限（F）<input id="startup" type="number" min="1" placeholder="指定なし"></label>
+      <div class="analysis-output">
+        <section id="focus-section" class="focus-section" aria-labelledby="focus-title">
+          <h2 id="focus-title">次の練習</h2>
+          <div id="focus-content" aria-live="polite">
+            <p class="muted">場面を記録すると、確認した課題と練習の候補が表示されます。</p>
+          </div>
+        </section>
+        <section class="analysis-detail" id="analysis-detail" aria-labelledby="detail-title">
+          <h2 id="detail-title">場面の詳細</h2>
+          <div id="analysis-result" aria-live="polite"></div>
+        </section>
       </div>
-      <p class="subtle hint">ゲームの版番号は未特定です。モダンでの使用可否や間合いは実機で確認してください。</p>
-      <p id="move-count" class="count" aria-live="polite"></p>
-      <p id="data-error" class="error" role="alert" hidden></p>
+    </div>
+  </section>
+  <section id="frames" aria-labelledby="frames-title" hidden>
+    <header class="page-header">
+      <h1 id="frames-title">技データ</h1>
+      <p id="snapshot">データを読み込み中</p>
+    </header>
+    <div class="frame-filters">
+      <label>キャラクター<select id="fighter"></select></label>
+      <label>技名・コマンド<input type="search" id="search" placeholder="例 ラリアット / 236P"></label>
+      <label>技の種類<select id="category"><option value="">すべて</option></select></label>
+      <label>発生の上限（F）<input id="startup" type="number" min="1" placeholder="指定なし"></label>
+    </div>
+    <p class="muted small">ゲームの版番号は未特定です。モダンでの使用可否や間合いは実機で確認してください。</p>
+    <p id="move-count" class="count mono" aria-live="polite"></p>
+    <p id="data-error" class="error" role="alert" hidden></p>
+    <div class="frame-layout">
       <div class="table-scroll" tabindex="0" role="region" aria-label="技のフレーム一覧">
         <table>
-          <thead><tr><th>技名</th><th>入力</th><th>発生</th><th>持続</th><th>硬直</th><th>ヒット</th><th>ガード</th></tr></thead>
+          <thead><tr><th scope="col">技名</th><th scope="col">入力</th><th scope="col">発生</th><th scope="col">持続</th><th scope="col">硬直</th><th scope="col">ヒット</th><th scope="col">ガード</th></tr></thead>
           <tbody id="moves"></tbody>
         </table>
       </div>
-      <aside id="move-detail" class="move-detail" aria-live="polite" hidden></aside>
-    </section>
-  </div>
+      <aside id="move-detail" class="move-detail" aria-live="polite">
+        <h2>技の詳細</h2>
+        <p class="muted">技名を選ぶと、ダメージや無敵などを確認できます。</p>
+      </aside>
+    </div>
+  </section>
 </main>
 <footer class="wrap footer">
-  技データ <a href="https://wiki.supercombo.gg/w/Street_Fighter_6">SuperCombo Wiki</a> /
+  <span>sf6ticsは非公式のファンプロジェクトです。</span>
+  <span>技データ <a href="https://wiki.supercombo.gg/w/Street_Fighter_6">SuperCombo Wiki</a> /
   <a href="https://github.com/RyoSogawa/sf6-sensei">SF6 Sensei</a> /
-  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
-  <p>一部項目を抽出・整形して収録しています。sf6ticsは非公式のファンプロジェクトです。</p>
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></span>
 </footer>
 </body>
 </html>

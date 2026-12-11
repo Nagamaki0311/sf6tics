@@ -1,13 +1,13 @@
 """Serve sf6tics to a browser on the same computer."""
 
 import argparse
-from functools import lru_cache
-import gzip
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 
+from coaching import ANTI_AIR
+from frame_data import load_catalog
 from sf6tics import analyze_scenes
 
 
@@ -19,15 +19,6 @@ ASSETS = {
     "/styles.css": ("web/styles.css", "text/css"),
     "/examples/scenes.json": ("examples/scenes.json", "application/json"),
 }
-
-
-@lru_cache(maxsize=1)
-def load_catalog():
-    with gzip.open(ROOT / "data/frames.json.gz", "rt", encoding="utf-8") as data:
-        snapshot = json.load(data)
-    if snapshot["schema"] != 1:
-        raise ValueError("unsupported frame data schema")
-    return snapshot["source"], {item["id"]: item for item in snapshot["characters"]}
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -58,7 +49,7 @@ class AppHandler(BaseHTTPRequestHandler):
         source, characters = load_catalog()
         if self.path == "/api/catalog":
             roster = [
-                {"id": item["id"], "name": item["name"], "moveCount": len(item["moves"])}
+                {"id": item["id"], "name": item["name"], "moveCount": len(item["moves"]), "coached": item["id"] in ANTI_AIR}
                 for item in characters.values()
             ]
             return self.json_response({"source": source, "characters": roster})
