@@ -2,11 +2,12 @@
 
 const $ = id => document.getElementById(id);
 const storeKey = "sf6tics-scenes-v1";
-const names = { zangief: "ザンギエフ", ryu: "リュウ", akuma: "豪鬼", dhalsim: "ダルシム" };
+const names = { zangief: "ザンギエフ", ryu: "リュウ", akuma: "豪鬼", dhalsim: "ダルシム", dee_jay: "ディージェイ" };
 const translatedMoves = {
   "Double Lariat": "ダブルラリアット", "Cyclone Lariat": "サイクロンラリアット",
   "Screw Piledriver": "スクリューパイルドライバー", "Hadoken": "波動拳",
   "Shoryuken": "昇龍拳", "Gou Hadoken": "豪波動拳",
+  "Yoga Uppercut": "ヨガアッパーカット", "Jackknife Maximum": "ジャックナイフマキシマム",
   "Gou Shoryuken": "豪昇龍拳", "Zanku Hadoken": "斬空波動拳",
 };
 const categories = {
@@ -23,7 +24,12 @@ const findingNames = {
   guarded_jump: "ジャンプ攻撃をガード",
   no_anti_air_option: "成立する対空なし",
   missed_anti_air: "対空機会を逃した",
-  needs_confirmation: "判定保留",
+  needs_confirmation: "対空条件を確認",
+  punish_confirmed: "ガード後に反撃が成立", punish_timing: "ガード後の入力が遅れた",
+  punish_range: "反撃が届かなかった", punish_review: "ガード後の反撃を確認",
+  wakeup_hit: "起き上がりの攻防で被弾", wakeup_review: "起き上がりの対応を確認",
+  conversion_dropped: "ヒット後の追撃が途切れた", conversion_completed: "ヒット後の対応を確認",
+  conversion_review: "ヒット確認と追撃を確認",
 };
 let observations = [];
 let requestInProgress = false;
@@ -61,35 +67,201 @@ function button(label, action) {
   return node;
 }
 
-function renderAnalysis(result) {
-  const root = $("analysis-result");
+const form = $("scene-form");
+const responses = {
+  blocked_move: ["反撃の結果", [
+    ["unknown", "不明"], ["confirmed", "成立を確認"], ["late", "入力が遅れたと確認"],
+    ["out_of_range", "技が届かなかった"], ["not_attempted", "反撃を出さなかった"],
+  ]],
+  wakeup_pressure: ["起き上がりに選んだ行動", [
+    ["unknown", "不明"], ["guard", "ガード"], ["attack", "打撃"], ["throw_tech", "投げ抜け"],
+    ["jump", "ジャンプ"], ["reversal", "無敵技などのリバーサル"],
+  ]],
+  hit_conversion: ["追撃の結果", [
+    ["unknown", "不明"], ["converted", "予定のルートを完走"], ["dropped", "予定の追撃が途切れた"],
+    ["intentional_stop", "意図して止めた"],
+  ]],
+};
+const controlNames = { modern: "モダン", classic: "クラシック", unknown: "操作タイプ不明" };
+let activeResult = { scenes: [], priorities: {} };
+let selectedId = null;
+let editingId = null;
+let roster = [];
+const fighters = new Map();
+
+function playerName(id) {
+  const fighter = roster.find(item => item.id === id);
+  return fighter ? fighterName(fighter) : names[id] || id;
+}
+
+function showView() {
+  const frames = location.hash === "#frames";
+  for (const id of ["analysis", "frames"]) {
+    const current = (id === "frames") === frames;
+    $(id).hidden = !current;
+    if (current) $(id + "-link").setAttribute("aria-current", "page");
+    else $(id + "-link").removeAttribute("aria-current");
+  }
+}
+
+function route(view) {
+  if (location.hash !== "#" + view) location.hash = view;
+  showView();
+}
+
+function findingName(record) {
+  return findingNames[record.finding] || record.finding;
+}
+
+function selectScene(id, scroll = false) {
+  selectedId = id;
+  renderAnalysis(activeResult);
+  if (scroll) {
+    $("detail-title").tabIndex = -1;
+    $("detail-title").focus();
+  }
+}
+
+function renderPriorities(result, visible, filter) {
+  const root = $("focus-content");
   root.replaceChildren();
-  $("export").disabled = !observations.length;
-  if (!result.scenes.length) {
-    root.append(element("p", "場面を追加すると、判定と練習案が表示されます。"));
+  if (!visible.length) {
+    root.append(element("p", "場面を記録すると、確認した課題と練習の候補が表示されます。"));
     return;
   }
-  const summary = element("p", "確認できた対空機会 " + result.confirmed_anti_air_opportunities +
-    "件 ／ 対空ミス " + result.missed_anti_air_opportunities + "件");
-  summary.className = "summary";
-  root.append(summary);
-  for (const record of result.scenes) {
-    const scene = record.observation;
-    const article = element("article");
-    article.className = "finding";
-    article.append(
-      element("h3", "R" + scene.round + " · " + clock(scene.video_second) + " · " + findingNames[record.finding]),
-      element("p", record.evidence),
-      element("p", record.practice),
-      button("この場面を削除", () => updateScenes(() => observations.filter(item => item.id !== scene.id))),
-    );
-    root.append(article);
+  const counts = element("p", "対空機会 " + visible.filter(row => row.confirmed_anti_air_opportunity).length +
+    "件 ／ 対空ミス " + visible.filter(row => row.finding === "missed_anti_air").length + "件");
+  counts.className = "mono small muted";
+  root.append(counts);
+  const priorities = Object.entries(result.priorities)
+    .filter(([character]) => !filter || character === filter)
+    .flatMap(([character, entries]) => entries.map(entry => ({ character, ...entry })))
+    .sort((a, b) => b.observations - a.observations || b.matches - a.matches);
+  if (!priorities.length) {
+    root.append(element("p", "優先課題として集計できる場面はまだありません。場面の詳細から成立条件を確かめられます。"));
+    return;
   }
+  const selectedCharacter = visible.find(row => row.observation.id === selectedId)?.player_character;
+  const currentIndex = filter ? 0 : priorities.findIndex(entry => entry.character === selectedCharacter);
+  const [first] = priorities.splice(Math.max(0, currentIndex), 1);
+  const others = priorities;
+  const title = element("h3", first.drill.title);
+  title.className = "priority-title";
+  const stats = element("p", playerName(first.character) + " · " + first.observations + "場面" +
+    (first.matches ? " / 試合IDあり " + first.matches + "試合" : ""));
+  stats.className = "small muted";
+  root.append(title, stats, element("p", first.drill.focus),
+    button("この場面を見る", () => {
+      $("scene-fighter").value = first.character;
+      selectScene(first.scene_ids[0], true);
+    }));
+  if (others.length) {
+    const list = element("ul");
+    list.className = "other-priorities";
+    for (const entry of others) {
+      const item = element("li");
+      item.append(button(playerName(entry.character) + " · " + findingName(entry) + " " + entry.observations + "件", () => {
+        $("scene-fighter").value = entry.character;
+        selectScene(entry.scene_ids[0], true);
+      }));
+      list.append(item);
+    }
+    const rest = element("details");
+    rest.append(element("summary", "ほかの確認項目"), list);
+    root.append(rest);
+  }
+}
+
+function appendDetail(root, label, value) {
+  const part = element("div");
+  part.className = "detail-group";
+  part.append(element("h3", label), element("p", value));
+  root.append(part);
+}
+
+function renderSceneDetail(record) {
+  const root = $("analysis-result");
+  root.replaceChildren();
+  if (!record) {
+    root.append(element("p", "一覧で選んだ場面の根拠と練習手順を表示します。"));
+    return;
+  }
+  const scene = record.observation;
+  const meta = element("p", playerName(record.player_character) + " · " + controlNames[record.controls] +
+    " · R" + scene.round + " / " + clock(scene.video_second) +
+    (scene.opponent_character ? " · 対 " + playerName(scene.opponent_character) : "") +
+    (scene.match_id ? " · " + scene.match_id : ""));
+  meta.className = "small muted";
+  const heading = element("p", findingName(record));
+  heading.className = "scene-heading";
+  root.append(meta, heading);
+  appendDetail(root, "判断の根拠", record.evidence);
+  if (record.frame_context) {
+    const frames = record.frame_context;
+    const name = frames.name.ja || translatedMoves[frames.name.en] || frames.name.en;
+    const number = Number.isInteger(frames.on_block) ? frames.on_block + "F" : "未収録";
+    appendDetail(root, "資料上のガード差", name + " " + number);
+    if (frames.startup_ceiling) {
+      root.append(button("発生 " + frames.startup_ceiling + "F以下を表示", () =>
+        openFrames(record.player_character, { startup: frames.startup_ceiling })));
+    }
+  }
+  const drill = record.drill;
+  if (drill) {
+    appendDetail(root, "意識する点", drill.focus);
+    const steps = element("ol");
+    steps.className = "drill-steps";
+    for (const step of drill.steps) steps.append(element("li", step));
+    root.append(element("h3", "トレモで試す"), steps);
+    appendDetail(root, "達成の目安", drill.goal);
+    if (drill.reference) {
+      root.append(button("参考技のデータを見る", () =>
+        openFrames(record.player_character, { move: drill.reference })));
+    }
+  } else {
+    appendDetail(root, "集計上の扱い", record.practice);
+  }
+  const actions = element("div");
+  actions.className = "detail-actions";
+  actions.append(
+    button("この場面を編集", () => editScene(record)),
+    button("この場面を削除", () => updateScenes(() => observations.filter(item => item.id !== scene.id), () => {
+      if (editingId === scene.id) cancelEdit();
+    })),
+  );
+  root.append(actions);
+}
+
+function renderAnalysis(result) {
+  activeResult = result;
+  const filter = $("scene-fighter").value;
+  const visible = result.scenes.filter(record => !filter || record.player_character === filter);
+  const selected = visible.find(record => record.observation.id === selectedId) || visible.at(-1);
+  selectedId = selected?.observation.id ?? null;
+  $("export").disabled = !observations.length;
+  $("scene-count").textContent = visible.length + "件";
+  $("scene-empty").hidden = Boolean(visible.length);
+  const root = $("scene-list");
+  root.replaceChildren();
+  for (const record of visible.slice().reverse()) {
+    const scene = record.observation;
+    const item = element("li");
+    const choice = button("", () => selectScene(scene.id, matchMedia("(max-width: 760px)").matches));
+    choice.className = "scene-link";
+    choice.setAttribute("aria-pressed", String(scene.id === selectedId));
+    choice.append(element("span", findingName(record)),
+      element("small", playerName(record.player_character) + " · R" + scene.round + " / " + clock(scene.video_second)));
+    item.append(choice);
+    root.append(item);
+  }
+  renderPriorities(result, visible, filter);
+  renderSceneDetail(selected);
 }
 
 async function updateScenes(next, onSuccess) {
   if (requestInProgress) return;
   requestInProgress = true;
+  $("save-scene").disabled = true;
   showError("analysis-error");
   try {
     const proposed = await next();
@@ -99,44 +271,138 @@ async function updateScenes(next, onSuccess) {
       body: JSON.stringify(proposed),
     });
     observations = proposed;
+    if (onSuccess) onSuccess();
     renderAnalysis(result);
     try {
       localStorage.setItem(storeKey, JSON.stringify(observations));
     } catch {
       showError("analysis-error", "ブラウザに保存できませんでした。JSONを保存してください。");
     }
-    if (onSuccess) onSuccess();
   } catch (error) {
     showError("analysis-error", error.message);
   } finally {
+    $("save-scene").disabled = false;
     requestInProgress = false;
   }
 }
 
-const form = $("scene-form");
-form.elements.sequence.addEventListener("change", () => {
-  $("jump-fields").hidden = form.elements.sequence.value !== "jump_in";
-});
+function profileNote() {
+  const fighter = roster.find(item => item.id === form.elements.player_character.value);
+  $("profile-note").textContent = fighter?.coached ? "キャラ別の対空練習に対応" : "共通の場面分析に対応";
+}
+
+function updateForm() {
+  const sequence = form.elements.sequence.value;
+  const response = responses[sequence];
+  $("jump-fields").hidden = sequence !== "jump_in";
+  $("outcome-field").hidden = sequence === "blocked_move" || sequence === "launch";
+  $("response-field").hidden = !response;
+  $("opponent-field").hidden = sequence !== "blocked_move";
+  $("opponent-move-field").hidden = sequence !== "blocked_move";
+  if (response) {
+    $("response-title").textContent = response[0];
+    form.elements.response.replaceChildren(...response[1].map(([value, label]) => new Option(label, value)));
+  }
+}
+
+async function getFighter(id) {
+  if (!fighters.has(id)) {
+    fighters.set(id, await request("/api/characters/" + encodeURIComponent(id)));
+  }
+  return fighters.get(id);
+}
+
+async function setOpponentMoves(selected = "") {
+  const id = form.elements.opponent_character.value;
+  const select = form.elements.opponent_move;
+  select.replaceChildren(new Option("未選択", ""));
+  if (!id) return;
+  try {
+    const fighter = await getFighter(id);
+    if (id !== form.elements.opponent_character.value) return;
+    select.replaceChildren(new Option("未選択", ""), ...fighter.moves.map(move =>
+      new Option(moveName(move) + " · " + display(move.input.numpad) + " · " + display(move.onBlock), move.id)));
+    select.value = selected;
+    if (!select.value) select.value = "";
+  } catch (error) {
+    showError("analysis-error", error.message);
+  }
+}
+
+function cancelEdit() {
+  editingId = null;
+  form.elements.video_second.value = "";
+  $("save-scene").textContent = "追加して分析";
+  $("cancel-edit").hidden = true;
+}
+
+function editScene(record) {
+  const scene = record.observation;
+  editingId = scene.id;
+  form.elements.player_character.value = record.player_character;
+  form.elements.controls.value = record.controls;
+  form.elements.sequence.value = scene.sequence;
+  updateForm();
+  for (const name of ["round", "video_second", "outcome", "match_id", "spacing", "position", "response", "opponent_character", "anti_air_result"]) {
+    form.elements[name].value = scene[name] ?? (["match_id", "opponent_character"].includes(name) ? "" : "unknown");
+  }
+  form.elements.prior_ground_attack.checked = scene.prior_ground_attack === true;
+  form.elements.anti_air_available.value = scene.anti_air_available == null ? "" : String(scene.anti_air_available);
+  setOpponentMoves(scene.opponent_move);
+  profileNote();
+  $("save-scene").textContent = "変更を保存";
+  $("cancel-edit").hidden = false;
+  form.elements.video_second.focus();
+}
+
+form.elements.sequence.addEventListener("change", updateForm);
+form.elements.player_character.addEventListener("change", profileNote);
+form.elements.opponent_character.addEventListener("change", () => setOpponentMoves());
+$("cancel-edit").addEventListener("click", cancelEdit);
+$("scene-fighter").addEventListener("change", () => renderAnalysis(activeResult));
 form.addEventListener("submit", event => {
   event.preventDefault();
   const values = new FormData(form);
+  const sequence = values.get("sequence");
   const scene = {
-    id: crypto.randomUUID(),
+    id: editingId || crypto.randomUUID(),
     round: Number(values.get("round")),
     video_second: Number(values.get("video_second")),
-    sequence: values.get("sequence"),
-    outcome: values.get("outcome"),
+    player_character: values.get("player_character"),
+    controls: values.get("controls"),
+    sequence,
+    outcome: sequence === "blocked_move" ? "blocked" : sequence === "launch" ? "unknown" : values.get("outcome"),
+    position: values.get("position"),
+    spacing: values.get("spacing"),
   };
-  if (scene.sequence === "jump_in") {
+  const matchId = values.get("match_id").trim();
+  if (matchId) scene.match_id = matchId;
+  if (responses[sequence]) scene.response = values.get("response");
+  if (sequence === "blocked_move" && values.get("opponent_character")) {
+    scene.opponent_character = values.get("opponent_character");
+    if (values.get("opponent_move")) scene.opponent_move = values.get("opponent_move");
+  } else if (sequence === "jump_in") {
     scene.prior_ground_attack = values.get("prior_ground_attack") === "on";
     const available = values.get("anti_air_available");
     scene.anti_air_available = available ? available === "true" : null;
     scene.anti_air_result = values.get("anti_air_result");
   }
-  updateScenes(() => [...observations, scene], () => {
-    form.elements.video_second.value = "";
-    form.elements.video_second.focus();
-  });
+  updateScenes(
+    () => editingId ? observations.map(item => item.id === editingId ? scene : item) : [...observations, scene],
+    () => {
+      selectedId = scene.id;
+      const filter = $("scene-fighter");
+      if (filter.value && filter.value !== scene.player_character) filter.value = scene.player_character;
+      cancelEdit();
+      if (matchMedia("(max-width: 760px)").matches) {
+        const heading = $("detail-title");
+        heading.tabIndex = -1;
+        heading.focus();
+      } else {
+        form.elements.video_second.focus();
+      }
+    },
+  );
 });
 
 function appendImported(items) {
@@ -195,7 +461,7 @@ function showMove(move) {
     ["ヒット時のドライブ変動", move.driveGauge?.dealtOnHit],
     ["資料の取得日", source?.fetchedAt?.slice(0, 10)],
   ];
-  detail.replaceChildren(element("h3", moveName(move)));
+  detail.replaceChildren(element("h2", moveName(move)), element("p", "発生 " + display(move.startup) + "F · 入力 " + display(move.input.numpad)));
   for (const [label, value] of details) {
     if (display(value) !== "—") detail.append(element("p", label + " " + value));
   }
@@ -208,17 +474,11 @@ function showMove(move) {
     const limit = -move.onBlock;
     detail.append(
       element("p", "ガード後に確認する発生の目安 " + limit + "F以下。距離・キャンセル・入力方式は別途確認。"),
-      button("ザンギエフを " + limit + "F以下で検索", async () => {
-        $("fighter").value = "zangief";
-        $("search").value = "";
-        $("startup").value = limit;
-        await loadFighter();
-        $("move-count").scrollIntoView({ block: "nearest" });
-      }),
+      button("使用キャラを " + limit + "F以下で検索", () =>
+        openFrames(form.elements.player_character.value, { startup: limit })),
     );
   }
-  detail.hidden = false;
-  detail.scrollIntoView({ block: "nearest" });
+  if (matchMedia("(max-width: 760px)").matches) detail.scrollIntoView({ block: "nearest" });
 }
 
 function renderMoves() {
@@ -247,7 +507,7 @@ function renderMoves() {
   });
   $("moves").replaceChildren(...rows);
   $("move-count").textContent = filtered.length ? filtered.length + "件" : "条件に合う技がありません";
-  $("move-detail").hidden = true;
+  $("move-detail").replaceChildren(element("h2", "技の詳細"), element("p", "技名を選ぶと詳細を確認できます。"));
 }
 
 async function loadFighter() {
@@ -255,7 +515,7 @@ async function loadFighter() {
   if (!id) return;
   showError("data-error");
   try {
-    const fighter = await request("/api/characters/" + encodeURIComponent(id));
+    const fighter = await getFighter(id);
     if ($("fighter").value !== id) return;
     currentFighter = fighter;
     $("category").replaceChildren(new Option("すべて", ""));
@@ -267,6 +527,24 @@ async function loadFighter() {
   }
 }
 
+async function openFrames(character, options) {
+  route("frames");
+  $("fighter").value = character;
+  $("search").value = "";
+  $("startup").value = options.startup ?? "";
+  await loadFighter();
+  if (options.move && currentFighter?.id === character) {
+    const move = currentFighter.moves.find(item => item.id === options.move);
+    if (move) {
+      $("search").value = moveName(move);
+      renderMoves();
+      showMove(move);
+      return;
+    }
+  }
+  $("startup").focus();
+}
+
 async function loadCatalog() {
   try {
     const catalog = await request("/api/catalog");
@@ -274,8 +552,17 @@ async function loadCatalog() {
     $("snapshot").textContent = catalog.characters.length + "キャラ · " + count +
       "技 · データ生成 " + catalog.source.generatedAt.slice(0, 10) +
       " · 出典版 " + catalog.source.revision.slice(0, 7);
-    for (const item of catalog.characters) $("fighter").add(new Option(fighterName(item), item.id));
+    roster = catalog.characters;
+    form.elements.opponent_character.add(new Option("未選択", ""));
+    for (const item of roster) {
+      for (const select of [$("fighter"), $("scene-fighter"), form.elements.player_character, form.elements.opponent_character]) {
+        select.add(new Option(fighterName(item), item.id));
+      }
+    }
+    form.elements.player_character.value = "zangief";
     $("fighter").value = "zangief";
+    profileNote();
+    renderAnalysis(activeResult);
     await loadFighter();
   } catch (error) {
     $("snapshot").textContent = "技データを読み込めませんでした";
@@ -285,6 +572,9 @@ async function loadCatalog() {
 
 $("fighter").addEventListener("change", loadFighter);
 for (const id of ["search", "category", "startup"]) $(id).addEventListener("input", renderMoves);
-renderAnalysis({ scenes: [] });
+window.addEventListener("hashchange", showView);
+updateForm();
+showView();
+renderAnalysis(activeResult);
 updateScenes(() => JSON.parse(localStorage.getItem(storeKey) || "[]"));
 loadCatalog();
